@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Atsu Next Chapters
 // @namespace    https://github.com/YoruCAnime/Anime-site-scripts
-// @version      1.2.1
+// @version      1.3.3
 // @description  On atsu.moe's home page: a timeline down the left side counting down to the next chapter of every ongoing series you're caught up on (your Reading bookmarks), predicted from each series' own release rhythm. New chapters you haven't read yet sit at the top; late series and ones that look like they're on a break are marked.
 // @author       YoruCAnime
 // @homepageURL  https://github.com/YoruCAnime/Anime-site-scripts
@@ -18,10 +18,11 @@
 
   // ---------- settings ----------
   const MAX_UNREAD = 3;          // more unread chapters than this = you're catching up on it, not reading it week by week
+  const KEEP_READ = 864e5;       // a chapter you've read stays in "Out now" (green, marked read) for a day after you read it
   const CARD_H = 74;             // px, one series card
   const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
   const CDN = 'https://cdn.atsu.moe/static/';
-  const KEY_CACHE = 'nextch:cache:v1', KEY_HIDDEN = 'nextch:hidden', KEY_BM = 'nextch:bookmarks';
+  const KEY_CACHE = 'nextch:cache:v2', KEY_HIDDEN = 'nextch:hidden', KEY_BM = 'nextch:bookmarks';
 
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
@@ -43,6 +44,8 @@
     const nums = [...firstAt.keys()].sort((a, b) => b - a);
     const read = ch.filter((c) => c.progress).map((c) => c.number);
     const readMax = read.length ? Math.max(...read) : null;
+    // when you read the newest chapter (atsu's own time of your progress)
+    const readAt = ch.filter((c) => c.progress && c.number === readMax).reduce((m, c) => Math.max(m, c.progress.ts || 0), 0);
     const unread = readMax === null ? nums : nums.filter((n) => n > readMax);
     const first = unread.length ? unread[unread.length - 1] : null;
     // release moments: a double release within 12 h counts once
@@ -55,6 +58,7 @@
       status: mp.status,
       last: nums.length ? nums[0] : null,
       readMax,
+      readAt,
       unread: unread.length,
       firstUnread: first === null ? null : { num: first, id: idOf.get(first), at: firstAt.get(first) },
       rel: rel.slice(0, 10),
@@ -85,6 +89,7 @@
   function classify(s, now) {
     if (!s || s.status === 'Completed' || s.readMax === null || s.unread > MAX_UNREAD) return null;
     if (s.unread > 0) return { kind: 'out' };
+    if (s.readMax >= s.last && s.readAt && now - s.readAt < KEEP_READ) return { kind: 'out', read: true };
     if (s.status === 'Hiatus') return { kind: 'hiatus' };
     const r = rhythm(s.rel);
     if (!r) return { kind: 'unknown' };
@@ -100,7 +105,7 @@
     const age = now - s.fetchedAt;
     if (s.status === 'Completed') return age > 7 * DAY;
     if (s.readMax === null || s.unread > MAX_UNREAD) return age > DAY;
-    if (s.unread > 0) return age > 20 * MIN;                 // waiting for you to read it
+    if (s.unread > 0) return age > 3 * MIN;                  // waiting for you to read it: turns green soon after you do
     const c = classify(s, now);
     if (c && (c.kind === 'late' || (c.kind === 'soon' && c.next - now < HOUR))) return age > 15 * MIN;   // due: look often
     if (c && c.kind === 'soon') return age > 6 * HOUR;
@@ -239,6 +244,12 @@
         return;
       }
       if (e.target.closest('.nc-showhidden')) { e.preventDefault(); showHidden = !showHidden; render(); }
+      // the cover opens the series' page (all its chapters); the rest of the card opens the chapter
+      const cover = e.target.closest('.nc-cover[data-id]');
+      if (cover && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault(); e.stopPropagation();
+        location.assign('/manga/' + encodeURIComponent(cover.dataset.id));
+      }
     });
     tab = document.createElement('button');
     tab.id = 'nc-tab';
@@ -272,14 +283,20 @@
   function cardHTML(it, now, top) {
     const { s, c } = it;
     const hideBtn = `<button class="nc-hide" data-id="${esc(s.id)}" title="${it.hidden ? 'Show again' : 'Hide this series'}">${it.hidden ? '↺' : '✕'}</button>`;
-    const cover = s.img ? `<img class="nc-cover" src="${esc(s.img)}" alt="" loading="lazy">` : '<span class="nc-cover"></span>';
+    const cover = s.img ? `<img class="nc-cover" data-id="${esc(s.id)}" title="All chapters" src="${esc(s.img)}" alt="" loading="lazy">` : `<span class="nc-cover" data-id="${esc(s.id)}" title="All chapters"></span>`;
     const pos = top == null ? '' : ` style="top:${top}px"`;
+    if (c.kind === 'out' && c.read) {                   // out, and you've read it: green until it's two days old
+      return `<a class="nc-card nc-out nc-read${it.hidden ? ' nc-ghost' : ''}" href="/manga/${esc(s.id)}"${pos}>${cover}
+        <div class="nc-info"><div class="nc-title">${esc(s.title)}</div>
+        <div class="nc-when"><b class="nc-isread">✓ Read · Ch ${esc(s.last)}</b></div>
+        <div class="nc-meta">read ${ago(Math.max(0, now - s.readAt))}</div></div>${hideBtn}</a>`;
+    }
     if (c.kind === 'out') {
       const more = s.unread > 1 ? ` <span class="nc-more">+${s.unread - 1}</span>` : '';
       const href = s.firstUnread && s.firstUnread.id ? `/read/${esc(s.id)}/${esc(s.firstUnread.id)}` : `/manga/${esc(s.id)}`;
       return `<a class="nc-card nc-out${it.hidden ? ' nc-ghost' : ''}" href="${href}"${pos}>${cover}
         <div class="nc-info"><div class="nc-title">${esc(s.title)}</div>
-        <div class="nc-when"><b class="nc-new">NEW · Ch ${esc(s.firstUnread.num)}</b>${more}</div>
+        <div class="nc-when"><b class="nc-new">Not read · Ch ${esc(s.firstUnread.num)}</b>${more}</div>
         <div class="nc-meta">out ${ago(now - s.firstUnread.at)}</div></div>${hideBtn}</a>`;
     }
     const late = c.kind === 'late';
@@ -341,7 +358,8 @@
       else if (c.kind === 'soon') later.push(it);            // weeks away: a short row, not a long empty ruler
       else quiet.push(it);
     }
-    out.sort((a, b) => b.s.firstUnread.at - a.s.firstUnread.at);
+    const outAt = (it) => (it.c.read ? it.s.readAt : it.s.firstUnread.at);
+    out.sort((a, b) => (a.c.read ? 1 : 0) - (b.c.read ? 1 : 0) || outAt(b) - outAt(a));
     line.sort((a, b) => a.c.next - b.c.next);
     later.sort((a, b) => a.c.next - b.c.next);
     const width = parseFloat(panel.style.width) || 220;
@@ -355,7 +373,7 @@
     body.innerHTML = html;
     panel.querySelector('.nc-foot').innerHTML = hiddenCount
       ? `<a href="#" class="nc-showhidden">${showHidden ? 'Hide' : 'Show'} ${hiddenCount} hidden</a>` : '';
-    const soonCount = out.length + line.filter((it) => it.c.kind === 'late' || it.c.next - now < DAY).length;
+    const soonCount = out.filter((it) => !it.c.read).length + line.filter((it) => it.c.kind === 'late' || it.c.next - now < DAY).length;
     tab.textContent = '⏱' + (soonCount ? ' ' + soonCount : '');
     panel.classList.toggle('nc-busy', running > 0 || queue.length > 0);
   }
@@ -383,11 +401,17 @@
   // ---------- life cycle (atsu changes pages without reloading) ----------
   // On every other page (reading a chapter too) all that runs is this once-a-second "are we home?" check.
   let wasHome = false;
+  // back on the home page (from reading, most likely): every unread "Out now" series is looked at again at once, as you may
+  // have just read it. Not every series is in atsu's updates list, so that list alone can't tell.
+  function recheckOut() {
+    for (const id of bm.ids) if (cache[id] && cache[id].unread > 0) cache[id].fetchedAt = 0;
+  }
   async function onEnterHome() {
     render();
     await refreshBookmarks(false);
     render();
     await checkFeed(true);
+    recheckOut();
     refreshStale();
   }
   async function recheck() {
@@ -404,7 +428,7 @@
   setInterval(() => { if (panel && onHome() && !document.hidden) recheck(); }, 60000);   // the list itself at most every 2 min
   window.addEventListener('resize', renderSoon);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && foldOpen) { foldOpen = false; place(); } });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && onHome()) { refreshBookmarks(false).then(() => { recheck(); render(); }); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && onHome()) { recheckOut(); refreshBookmarks(false).then(() => { recheck(); render(); }); } });
 
   // ---------- looks (atsu's own colours) ----------
   const css = document.createElement('style');
@@ -441,7 +465,10 @@
     #nc-panel .nc-count { color: var(--nc-fg2); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
     #nc-panel .nc-late .nc-count { color: var(--nc-amber); font-size: 13px; }
     #nc-panel .nc-meta { font-size: 10.5px; color: var(--nc-grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-    #nc-panel .nc-new { color: var(--nc-accent); font-size: 12.5px; font-weight: 700; }
+    #nc-panel .nc-new { color: #e5534b; font-size: 12.5px; font-weight: 700; }
+    #nc-panel .nc-isread { color: #57ab5a; font-size: 12.5px; font-weight: 700; }
+    #nc-panel .nc-out.nc-read { box-shadow: inset 3px 0 0 #57ab5a; opacity: .8; }
+    #nc-panel .nc-out:not(.nc-read) { box-shadow: inset 3px 0 0 #e5534b; }
     #nc-panel .nc-more { color: var(--nc-fg); font-size: 11px; }
     #nc-panel .nc-out { box-shadow: inset 3px 0 0 var(--nc-accent); }
     #nc-panel .nc-bar { position: absolute; left: 7px; right: 7px; bottom: 4px; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .07); }
