@@ -1,5 +1,34 @@
-MAL DMs  (mal-dms.user.js, v1.2.1, 2026-11-18)
+MAL DMs  (mal-dms.user.js, v1.3.0, 2026-12-04)
 ===============================================
+
+NEW IN 1.3.0  (made like AniList DMs: its look, stickers, comfort features and live chat)
+  - The AniList DMs look: dark navy, the name and time inside the bubbles, boxed toolbar buttons, a hint line under
+    the box.
+  - Stickers + emojis (the smiley button): the AniList DMs picker. Sticker tabs in a column on the left (Waguri,
+    Doro, Spice and Wolf, SNAFU, Yui), a GIF tab with the moving ones, emojis, kaomoji, Recently used, and one
+    search box for all of it ("holo", "good night", "hug", ...). Stickers picked one after another sit side by side.
+  - GIF search with upload: with MAL GIF & Picture Picker 1.1.0 installed, its GIF button (Tenor / booru / YouTube
+    search, several at once, upload your own) sits in the chat's toolbar, like the AniList GIF Picker in AniList
+    DMs. Alt+G in the box opens it too. Without it the plain Tenor search stays.
+  - Live chat (the lightning button in a chat): messages arrive at once, both ways. Both of you need MAL DMs 1.3.0.
+    The first click explains it, the second turns it on: the plugin sends your friend ONE private MAL message with
+    the chat's key (shown in the chat as one small line). Each live message is ALSO saved into MAL by the 30 s
+    queue (several together in one MAL message, subject "MAL DMs live chat"), so MAL keeps the whole conversation;
+    the plugin hides those copies again. Click the lightning again to send through MAL only. Live messages travel
+    scrambled through the same service as AniList DMs' live chat (only you two have the key) and leave it a day
+    after MAL has them.
+  - Pin a chat to the top (hover it in the list: Pin).
+  - Search in a chat: the magnifier or Ctrl+F. Enter = older match, Shift+Enter = newer, Esc closes.
+  - A round arrow button jumps to the newest messages when you scrolled up. New messages pop in.
+  - Pictures open big on click (click or Esc closes).
+  - ... in the list: text size (4 sizes), background (Dark, Light, your own picture with Darken and Fill; it stays
+    in this browser), the sound (the AniList DMs neko sounds: Nya, Nya (old), Anime cat girl; shared sounds; or
+    Add your own: up to 10 s, 2 MB), volume, and Check for updates (an arrow and a dot on the chat button show when
+    a newer version is out).
+  - Your chat list settings (pins, removed chats, subjects, options, live keys) are also kept in a backup copy in
+    the browser and come back if the site's storage was wiped. A full storage no longer loses things: the plugin
+    first drops its own cached whole messages.
+  - Now updates from github.com/YoruCAnime/mal (new install link below).
 
 NEW IN 1.2.1
   - On GitHub now; Tampermonkey updates it from there by itself.
@@ -36,13 +65,13 @@ conversation, MAL's Inbox and Sent Messages merged in time order, yours on the r
 
 INSTALL
   With Tampermonkey installed, open this link and press Install:
-  https://raw.githubusercontent.com/YoruCAnime/Anime-site-scripts/main/myanimelist/mal-dms.user.js
+  https://raw.githubusercontent.com/YoruCAnime/mal/main/myanimelist/mal-dms.user.js
   Reload your MAL tabs. Later versions arrive by themselves.
 
 WRITING
   - Enter sends, Shift+Enter = new line (change it under ... in the list).
-  - Toolbar: B, I, S, Spoiler, Link, Img, YT, Centre, Quote, GIF (Tenor search, click one to add it), emojis,
-    eye = live preview on / off. Ctrl+B / Ctrl+I.
+  - Toolbar: B, I, S, Spoiler, Link, Img, YT, Centre, Quote, GIF (the MAL GIF & Picture Picker's search + upload,
+    or a plain Tenor search without it), stickers + emojis, eye = live preview on / off. Ctrl+B / Ctrl+I.
   - AniList codes work: img(link) / img220(link), youtube(link), ~!spoiler!~, ~~~centre~~~, [text](link),
     **bold**, ~~strike~~, webm(link) (MAL has no video player: it becomes a link). They are turned into MAL's
     own codes when the message is sent.
@@ -69,4 +98,5 @@ NOT TRIED YET
   Emojis: MAL may not keep every emoji. MAL's phone layout.
 
 TEST (offline, sends nothing)
-  The offline test (a pretend MAL, 39 checks) is kept with the author, not in the repo.
+  The offline tests (a pretend MAL: 39 + 1.3.0's checks on PC and phone, live chat between two browsers) are kept
+  with the author, not in the repo.

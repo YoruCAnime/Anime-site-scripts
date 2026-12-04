@@ -1,5 +1,10 @@
-MAL GIF & Picture Picker  (mal-gif-picker.user.js, v1.0.2, 2026-11-18)
+MAL GIF & Picture Picker  (mal-gif-picker.user.js, v1.1.0, 2026-12-04)
 ======================================================================
+
+NEW IN 1.1.0
+  - Its GIF button is also in MAL DMs' chat toolbar (MAL DMs 1.3.0), like the AniList GIF Picker in AniList DMs.
+  - Now updates from github.com/YoruCAnime/mal:
+    https://raw.githubusercontent.com/YoruCAnime/mal/main/myanimelist/mal-gif-picker.user.js
 
 A GIF button in every MyAnimeList editor: forum posts, private messages, comment replies (Reply on a profile or
 Com-to-Com page), clubs, blog. It is the AniList GIF Picker, writing MAL's codes. Tampermonkey, myanimelist.net only.
@@ -7,6 +12,7 @@ Com-to-Com page), clubs, blog. It is the AniList GIF Picker, writing MAL's codes
 THE BUTTON
   - Big MAL editor (the one with B I U ... and the Edit / Preview tabs): "GIF" at the end of its toolbar.
   - Plain comment boxes: a small "GIF" button under the box.
+  - MAL DMs' chat: "GIF" in its toolbar.
   - Alt+G while typing in a box opens it too.
 
 IN THE PICKER
@@ -29,7 +35,7 @@ SEE IT BEFORE POSTING
 
 INSTALL
   With Tampermonkey installed, open this link and press Install:
-  https://raw.githubusercontent.com/YoruCAnime/Anime-site-scripts/main/myanimelist/mal-gif-picker.user.js
+  https://raw.githubusercontent.com/YoruCAnime/mal/main/myanimelist/mal-gif-picker.user.js
   Reload your MAL tabs. Later versions arrive by themselves.
   It works next to MAL Paste Codes (pasting a link makes the code) and MAL DMs.
 

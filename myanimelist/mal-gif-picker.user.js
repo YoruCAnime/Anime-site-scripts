@@ -2,9 +2,9 @@
 // @name         MAL GIF & Picture Picker
 // @namespace    yoruc.mal.gifpicker
 // @author       YoruC
-// @version      1.0.2
-// @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anime-site-scripts/main/myanimelist/mal-gif-picker.user.js
-// @downloadURL  https://raw.githubusercontent.com/YoruCAnime/Anime-site-scripts/main/myanimelist/mal-gif-picker.user.js
+// @version      1.1.0
+// @updateURL    https://raw.githubusercontent.com/YoruCAnime/mal/main/myanimelist/mal-gif-picker.user.js
+// @downloadURL  https://raw.githubusercontent.com/YoruCAnime/mal/main/myanimelist/mal-gif-picker.user.js
 // @description  A GIF button in every MyAnimeList editor (forum posts, messages, comment replies, clubs, blog): search Tenor GIFs, SFW booru pictures (Safebooru, Konachan.net) and YouTube videos, or upload your own to your GitHub repo, and tap one to add its code. A strip under the box shows the pictures in your text before you post.
 // @match        https://myanimelist.net/*
 // @grant        GM_xmlhttpRequest
@@ -1504,6 +1504,19 @@
       tb.appendChild(el('div', { class: 'sceditor-group gp-group' }, b));
       addPreview(ta, box.closest('.sceditor-outer') || box);
     }
+    // MAL DMs' chat box: the GIF button in its toolbar (as the AniList GIF Picker does in AniList DMs)
+    document.documentElement.setAttribute('data-gp-picker', '1');
+    for (const tools of document.querySelectorAll('#mdm .mdm-tools:not([data-gp])')) {
+      const comp = tools.closest('.mdm-compose'), ta = comp && comp.querySelector('textarea.mdm-text');
+      if (!ta) continue;
+      tools.setAttribute('data-gp', '1');
+      const b = el('button', { class: 'gp-btn gp-dm', type: 'button', title: 'GIF / picture search and upload (Alt+G)' }, el('b', {}, 'GIF'));
+      const open = e => { e.preventDefault(); e.stopPropagation(); openPicker(ta); };
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', open);
+      const own = tools.querySelector('[data-a="gif"]');
+      if (own) own.insertAdjacentElement('beforebegin', b); else tools.appendChild(b);
+    }
     // plain comment boxes: a small GIF button under the box
     if (!PAGES.test(location.pathname)) return;
     for (const ta of document.querySelectorAll('textarea:not([data-gp])')) {
@@ -1532,7 +1545,7 @@
 
   // Alt+G in a comment box opens the picker too (PC)
   document.addEventListener('keydown', e => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'g' || e.key === 'G') && wanted(e.target)) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'g' || e.key === 'G') && (wanted(e.target) || (e.target.classList && e.target.classList.contains('mdm-text')))) {
       e.preventDefault();
       openPicker(e.target);
     }
