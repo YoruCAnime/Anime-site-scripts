@@ -11,7 +11,7 @@ Both only run on atsu.moe, never on other sites.
 
 Tampermonkey keeps the scripts up to date from this folder.
 
-## Atsu Comfy Reader: smooth arrow-key scrolling
+## Atsu Comfy Reader: smooth arrow-key scrolling, right-click page saving
 
 **[Install atsu-comfy-reader.user.js](https://raw.githubusercontent.com/YoruCAnime/Anime-site-scripts/main/atsumoe/atsu-comfy-reader.user.js)**
 
@@ -26,6 +26,22 @@ Works in atsu's vertical (scroll) reading mode.
 Every other key works as normal. Typing in comment boxes isn't affected.
 
 To change the feel, edit the numbers at the top of the script in Tampermonkey (`TAP`, `GLIDE`, `FAST`).
+
+**Saving a page:** right-click a page picture (any reading mode) and it is saved straight away as a JPEG,
+named like `The Summit of the Gods ch44 p07.jpg`; a note at the top says which page. (If your browser is set
+to ask where to save each file, its Save box opens with that name filled in: press Enter.) Right-click the same
+page again for another copy: the browser names it `... p07 (1).jpg`, `(2)` and so on. The JPEG is made at
+quality 90, which looks the same as atsu's picture even zoomed in, at about twice the size of atsu's avif /
+webp file. To change that, edit `JPG_QUALITY` at the top of the script, or set `SAVE_AS_JPG` to `false` to keep
+atsu's own format.
+
+**Pictures cut over two files (manhwa / long strips):** long-strip chapters are cut into files at fixed heights, so
+one picture can end up split over two or more files. Right-click such a picture and it is saved as one image, cut
+out from the gap above it to the gap below it (`First Love Trap ch1 p119-121.jpg`), with nothing else from those
+files. A picture that sits inside one file saves that file as before. Ordinary manga pages are never joined. Turn
+it off with `JOIN_SPLIT = false` at the top of the script. Want the browser's normal menu
+instead (Copy image, Search image...)? Hold `Shift` while you right-click. This replaces the browser's
+"Save image as", which download managers' browser add-ons (IDM) often grab or cancel on atsu.
 
 It also works around an atsu bug where clicking a manga or chapter lands back on the home page: if the page
 hasn't moved to the link a moment after you click, the script opens it properly. Once atsu works normally again
