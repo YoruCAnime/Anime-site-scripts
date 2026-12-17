@@ -33,38 +33,23 @@ You need **Windows 10 or 11** and **Chrome, Brave or Edge**.
 Open **[this link](https://raw.githubusercontent.com/YoruCAnime/Anime-site-scripts/main/anikototv/anime-capture.user.js)**
 and click **Install**. It updates itself from then on.
 
-#### 3. Install what the helper needs
+#### 3. ⭐ Double-click the setup file
 
-A website can't save into your folders by itself, so a small helper on your PC does it. It needs two free programs.
+A website can't save into your folders by itself, so a small helper on your PC does it. The setup file does all of
+that for you.
 
-1. Press the **Windows key**, type `powershell` and press **Enter**.
-2. Paste these two lines, one at a time, and press **Enter** after each. Say yes if it asks.
+1. **[⬇️ Download this ZIP](https://github.com/YoruCAnime/Anime-site-scripts/archive/refs/heads/main.zip)**, then
+   right-click it > **Extract All**. Keep the folder somewhere safe, like Documents.
+2. Open the folder, then the **`anikototv`** folder inside it.
 
-   ```
-   winget install -e --id Python.Python.3.13
-   ```
+> [!TIP]
+> ### 👉 Double-click `SETUP - double-click me`
+> Press **Enter** when it asks, and wait for **ALL DONE**. It installs what's missing (Python and ffmpeg, both free),
+> starts the helper, and makes it start with Windows.
 
-   ```
-   winget install -e --id Gyan.FFmpeg
-   ```
+If Windows says it "protected your PC", click **More info** > **Run anyway**.
 
-3. **Close that window and open PowerShell again**, then paste this:
-
-   ```
-   py -m pip install pillow numpy
-   ```
-
-#### 4. Start the helper
-
-1. **[Download this](https://github.com/YoruCAnime/Anime-site-scripts/archive/refs/heads/main.zip)**, then right-click the
-   file > **Extract All**. Keep the folder somewhere safe, like Documents.
-2. Inside it, open the **`anikototv`** folder and double-click **`start-helper.vbs`**. No window opens: that's normal, it
-   runs hidden.
-
-**Start it with Windows (recommended):** right-click `start-helper.vbs` > **Show more options** > **Create shortcut**.
-Press **Win + R**, type `shell:startup`, press **Enter**, and move the shortcut into the folder that opens.
-
-#### 5. Try it
+#### 4. Try it
 
 Open an episode on anikoto or reanime, press play, then press `]`. A small **✓ Screenshot saved** shows in the corner.
 
@@ -73,8 +58,8 @@ Your screenshots and videos are in **Pictures > Anime captures**, named like
 
 ### Save to a different folder
 
-1. In the `anikototv` folder, right-click **`settings.json`** > **Open with** > **Notepad**. (It appears after the helper
-   has started once. This is not a Tampermonkey setting.)
+1. In the `anikototv` folder, right-click **`settings.json`** > **Open with** > **Notepad**. (The setup makes it. This is
+   not a Tampermonkey setting.)
 2. Put your folder between the quotes, then save:
 
    ```
@@ -90,9 +75,37 @@ That's it, no restart needed. The folder is made for you if it doesn't exist.
 | What you see | Fix |
 |---|---|
 | Nothing happens when you press `]` | Check the **Allow User Scripts** switch (step 1), then refresh the page. The keys only work on episode pages. |
-| "the capture helper is not running" | Double-click `start-helper.vbs` again. |
-| It still says that | Do the last line of step 3 again, restart the PC, then double-click `start-helper.vbs`. |
+| "the capture helper is not running" | Double-click **SETUP** again. It only installs what's missing, so it's safe to repeat. |
+| You moved the folder | Double-click **SETUP** again in the new place. |
+| Windows blocks the setup file | Right-click the ZIP > **Properties** > tick **Unblock** > **OK**, then extract it again. |
 | Can't find the `anikototv` folder | Search File Explorer for `start-helper.vbs`. |
+
+<details>
+<summary>Rather do it by hand?</summary>
+
+1. Press the Windows key, type `powershell`, press Enter, and paste these one at a time:
+
+   ```
+   winget install -e --id Python.Python.3.13
+   ```
+
+   ```
+   winget install -e --id Gyan.FFmpeg
+   ```
+
+2. Close that window, open PowerShell again, and paste:
+
+   ```
+   py -m pip install pillow numpy
+   ```
+
+3. Double-click `start-helper.vbs` (it runs hidden, no window). To start it with Windows, put a shortcut to it in the
+   folder that opens with Win + R > `shell:startup`.
+
+</details>
+
+**To remove it:** delete "Anime Capture helper" from the folder that opens with Win + R > `shell:startup`, restart the PC,
+then delete the folder you downloaded and the script in Tampermonkey.
 
 ### Good to know
 

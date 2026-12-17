@@ -60,7 +60,7 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, 'w')
 
-VERSION = '1.2.4'
+VERSION = '1.2.5'
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get('ACAP_PORT', 8767))                                      # env: tests
 
@@ -157,10 +157,30 @@ def log(msg):
             pass
 
 
+_ffmpeg_works = {}
+
+
 def find_ffmpeg():
-    """ffmpeg on PATH, or ffmpeg.exe put next to this file."""
-    for p in (shutil.which('ffmpeg'), os.path.join(HERE, 'ffmpeg.exe')):
-        if p and os.path.isfile(p):
+    """The first ffmpeg that really works: ffmpeg.exe next to this file, every
+    one on PATH, then winget's. Each is tried once, as some programs put their
+    own "ffmpeg" on PATH that doesn't know the normal options (recordings were
+    then left unfinished)."""
+    dirs = [HERE] + [d.strip('" ') for d in os.environ.get('PATH', '').split(os.pathsep)]
+    dirs.append(os.path.join(LOCAL_APPDATA, 'Microsoft', 'WinGet', 'Links'))
+    for d in dirs:
+        p = os.path.join(d, 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg') if d else ''
+        if not p or not os.path.isfile(p):
+            continue
+        if p not in _ffmpeg_works:
+            try:
+                r = subprocess.run([p, '-hide_banner', '-version'], capture_output=True, timeout=30,
+                                   stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                _ffmpeg_works[p] = r.returncode == 0 and r.stdout.startswith(b'ffmpeg version')
+            except (OSError, subprocess.SubprocessError):
+                _ffmpeg_works[p] = False
+            if not _ffmpeg_works[p]:
+                log(f'skipped {p}: not a working ffmpeg')
+        if _ffmpeg_works[p]:
             return p
     return None
 
