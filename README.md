@@ -13,7 +13,7 @@ folder on your PC.
 | `=` | start recording a video (with sound) |
 | `-` | stop recording |
 | `[` | subtitles in your screenshots and videos: on / off |
-| `Esc` / `W` | leave / go back to window mode (the player fills the browser window) |
+| `W` | window mode: the player fills the browser window (`W` or `Esc` to leave) |
 
 You need **Windows 10 or 11** and **Chrome, Brave or Edge**.
 
@@ -110,5 +110,4 @@ then delete the folder you downloaded and the script in Tampermonkey.
 ### Good to know
 
 - Only the video is captured, never the player's buttons. Screenshots are full resolution, under 200 KB each.
-- Window mode comes on when you press play. After `Esc` it comes back when you resume the video (pause, then play).
 - If a server stops working, the script switches to the site's next one and carries on at the same moment.

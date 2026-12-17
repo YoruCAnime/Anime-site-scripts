@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Anime Capture
 // @namespace    https://github.com/YoruCAnime/Anime-site-scripts
-// @version      1.6.4
-// @description  On anikoto and reanime video pages (any address: .to, .bz, .cz ...): ] screenshot (the best JPEG under 200 KB), = start recording, - stop, [ subtitles in captures on / off. Saved into your capture folder as "<date time> <anime> S1E2". The player fills the browser window when you press play (Esc leaves until you resume, W toggles), and its controls fade 2 s after the mouse stops. Needs the small helper (helper.py) running on this PC.
+// @version      1.6.5
+// @description  On anikoto and reanime video pages (any address: .to, .bz, .cz ...): ] screenshot (the best JPEG under 200 KB), = start recording, - stop, [ subtitles in captures on / off. Saved into your capture folder as "<date time> <anime> S1E2". W makes the player fill the browser window (W or Esc leaves), and its controls fade 2 s after the mouse stops. Needs the small helper (helper.py) running on this PC.
 // @author       YoruCAnime
 // @homepageURL  https://github.com/YoruCAnime/Anime-site-scripts
 // @match        *://anikototv.to/*
@@ -70,11 +70,8 @@
   //        Without it, a page counts once a long video has loaded on it.
   // name / ep: where the anime name and episode number are on the page.
   //        Without them: the page title, and "ep-5" / "episode-5" / "?ep=5" in the address.
-  // fill:  the player box that fills the browser window when you press play
+  // fill:  the player box that fills the browser window when you press W
   //        (a CSS selector; true = the player's frame; left out = never).
-  // play:  the site's own play button shown before its player loads (a CSS
-  //        selector): pressing it fills the window at once, not when the
-  //        video has loaded. Play buttons inside the player need nothing.
   // servers: the site's server buttons (item), the box holding one group of
   //        them (group, e.g. SUB / DUB; left out = the buttons' own box) and
   //        the class the current one has (active, default "active"). Hidden
@@ -87,7 +84,6 @@
       name: () => text('h1.title, h1[itemprop="name"]'),
       ep: () => (location.pathname.match(/\/ep-([\d.]+)/i) || [])[1] || attr('a[href*="/ep-"].active', 'data-num'),
       fill: '#player-wrapper',
-      play: '#player .play',          // the big blue button (Auto Play off)
       fillCss: '#player-wrapper #player{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}',
       servers: { item: '.servers li[data-link-id]', group: '.type' },
     },
@@ -104,7 +100,6 @@
       servers: { item: 'button.server-btn-enhanced', active: 'bg-primary' },
     },
   ];
-  const FILL_WINDOW = true;    // the player fills the browser window when a video starts playing
   // JW players (anikoto's): pick the highest quality (1080p) as soon as the
   // player lists it, for every episode. A quality picked by hand afterwards is
   // kept until the next episode.
@@ -229,27 +224,11 @@
     toTop({ type: 'video' });
     jwHooks();
   }, true);
-  // Videos that have played: 'play' on them again is a resume after a pause
-  // (a new address on the same element starts over).
-  const played = new WeakSet();
-  document.addEventListener('emptied', (e) => { if (e.target.tagName === 'VIDEO') played.delete(e.target); }, true);
   document.addEventListener('playing', (e) => {
     const v = e.target;
     if (v.tagName !== 'VIDEO' || !longVideo(v)) return;
-    played.add(v);
     toTop({ type: 'playing' });
     jwHooks();
-  }, true);
-  // Play pressed (the player's own button, or Auto Play): window mode comes
-  // on now, while the video is still loading. Its size may not be known
-  // yet, so a big video on screen that isn't known to be short counts.
-  // Pressed again after a pause: a resume, which undoes Esc.
-  document.addEventListener('play', (e) => {
-    const v = e.target;
-    if (v.tagName !== 'VIDEO' || v.duration < 60) return;
-    if (played.has(v)) { toTop({ type: 'resume' }); return; }
-    if (!(v.videoWidth >= 320 || (!v.videoWidth && v.getBoundingClientRect().width >= 240))) return;
-    toTop({ type: 'playing' });
   }, true);
 
   // Controls fade: 2 s after the mouse last moved (playing or paused), the
@@ -471,7 +450,7 @@
   let sawVideo = false, lastOn = null;
   const acks = new Set();
   function pageOn() { return SITE.video ? SITE.video.test(location.pathname) : sawVideo; }
-  function fillAllowed() { return FILL_WINDOW && !!SITE.fill; }
+  function fillAllowed() { return !!SITE.fill; }
   const stateMsg = () => ({ type: 'state', on: pageOn(), fill: fillAllowed(), subs: subsOn,
     resume: resumeAt && Date.now() < resumeAt.until ? resumeAt.t : null });
 
@@ -482,7 +461,7 @@
     if (o !== lastOn) {
       lastOn = o;
       toFrames(stateMsg());
-      if (!o) fill.leave(false);
+      if (!o) fill.leave();
     }
     fill.check();
   }
@@ -492,23 +471,14 @@
       case 'ask': post(src, stateMsg()); break;
       case 'key': if (pageOn()) command(d.act, d.t); break;
       case 'esc':
-        if (fill.on && !document.fullscreenElement) { fill.leave(true, 'esc'); toast('Window mode off (back when you resume, or W)'); }
-        break;
-      case 'resume':                 // play after a pause: window mode comes back after Esc
-        if (!pageOn()) break;
-        if (fill.left && fill.leftBy === 'esc') fill.left = false;
-        fill.auto(src);
+        if (fill.on && !document.fullscreenElement) { fill.leave(); toast('Window mode off (W = on)'); }
         break;
       case 'video':
         if (!sawVideo) { sawVideo = true; syncState(); }
-        // a new video (server, episode): window mode comes back when it plays -
-        // unless Esc was pressed while it loaded after the site's play button
-        if (!fill.escWhileLoading()) fill.left = false;
-        fill.pressed = 0;
         break;
       case 'playing':
         if (!sawVideo) { sawVideo = true; syncState(); }
-        if (pageOn()) fill.auto(src);
+        fill.src = src;
         break;
       case 'ack': acks.add(d.nonce); break;
       case 'switchServer': post(src, { type: 'serverReply', id: d.id, ok: switchServer(d) }); break;
@@ -649,11 +619,10 @@
 
   // Window mode: the player box covers the whole browser window (the tabs
   // and address bar stay), like the site's full screen but without leaving
-  // the window. Comes on when you press play; Esc leaves it until you resume
-  // the video (play after a pause) or press W; W toggles (off with W stays
-  // off until W). The player's own full-screen button still works.
+  // the window. Only W turns it on (it then stays on for the next episode);
+  // W or Esc leaves it. The player's own full-screen button still works.
   const fill = {
-    on: false, left: false, el: null, src: null, pressed: 0, leftAt: 0, leftBy: '',
+    on: false, el: null, src: null,
     css() {
       if (document.getElementById('acap-fill-css')) return;
       const s = document.createElement('style');
@@ -678,44 +647,25 @@
       if (this.el && this.el !== el) this.el.removeAttribute('data-acap-fill');
       el.setAttribute('data-acap-fill', '');
       document.documentElement.classList.add('acap-fill');
-      this.el = el; this.on = true; this.left = false;
+      this.el = el; this.on = true;
       return true;
     },
-    leave(byUser, by) {
-      if (byUser) { this.left = true; this.leftAt = Date.now(); this.leftBy = by || 'w'; }
+    leave() {
       if (!this.on) return;
       if (this.el) this.el.removeAttribute('data-acap-fill');
       document.documentElement.classList.remove('acap-fill');
       this.on = false; this.el = null;
     },
-    auto(src) {
-      this.src = src;
-      if (fillAllowed() && !this.on && !this.left) this.enter(src);
-    },
     toggle() {
       if (!fillAllowed()) return;
-      if (this.on) { this.leave(true); toast('Window mode off (W = on)'); }
+      if (this.on) { this.leave(); toast('Window mode off (W = on)'); }
       else if (!this.enter(this.src)) toast('No player on this page');
-    },
-    escWhileLoading() {
-      return this.left && this.pressed > 0 && this.leftAt >= this.pressed && Date.now() - this.pressed < 60000;
     },
     check() {          // the site may rebuild the player box (next episode)
       if (this.on && (!this.el || !this.el.isConnected)) { this.on = false; this.enter(this.src); }
     },
   };
   if (IS_TOP) setInterval(syncState, 1000);
-  // The site's own play button (before its player loads): window mode at
-  // once, so the player opens in it.
-  if (IS_TOP && SITE.play) {
-    document.addEventListener('click', (e) => {
-      const t = e.target;
-      if (!t || !t.closest || !t.closest(SITE.play) || !pageOn()) return;
-      fill.left = false;
-      fill.pressed = Date.now();
-      fill.auto(null);
-    }, true);
-  }
 
   // ------------------------------------------------------------- notes
   // Notes show in whichever frame did the work (the player's frame stays
