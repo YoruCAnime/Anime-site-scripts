@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anikoto Room Sync
 // @namespace    https://github.com/YoruCAnime/Anime-site-scripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Keeps everyone in an anikoto Watch2Gether room at the host's real spot: play, pause and skips follow the host's video. The host and every friend install it
 // @author       YoruC
 // @match        *://anikototv.to/*
@@ -31,7 +31,8 @@
  *  - In between: two free public relay servers (MQTT). Only the episode number, the video time and playing / paused
  *    go through them, encrypted (AES-GCM) with a key made from what the room's own page shows, so only people who can
  *    open the room can read or send them. No names, no chat, no account.
- *  - Host reload: the site's player starts at the room clock; the host's own last spot is put back.
+ *  - Host reload: the site's player address starts at the room clock (it does not stop for a pause, so after one it
+ *    can be past the end). The host's own last spot goes into that address before the player loads.
  */
 (() => {
   'use strict';
@@ -165,6 +166,32 @@
     } catch (e) { return null; }                               // not from this room
   }
 
+  /* ---- host reload: start at your own spot ---- */
+  const fixed = new WeakSet();
+  function startAtSpot(f) {
+    if (fixed.has(f) || !f.getAttribute('src')) return;
+    fixed.add(f);
+    const sh = document.querySelector('.w2g-room-shell');
+    if (!sh || parseInt(sh.getAttribute('data-is-owner'), 10) !== 1) return;
+    const m = document.getElementById('w2g-meta-ep');
+    const ep = parseFloat((m && m.textContent) || sh.getAttribute('data-ep-num') || '') || 0;
+    const sp = GM_getValue('spot', null);
+    if (!sp || sp.room !== ROOM || sp.ep !== ep || Date.now() - sp.at > 12 * 3600000 || !(sp.t > 10) || (sp.d > 0 && sp.t > sp.d * 0.95)) return;
+    let u;
+    try { u = new URL(f.getAttribute('src'), location.href); } catch (e) { return; }
+    if (!/^https?:$/.test(u.protocol)) return;
+    const t = String(Math.floor(sp.t));
+    let set = false;
+    for (const k of ['time', 't', 'start', 'starttime', 'startTime', 'start_time']) {
+      const v = u.searchParams.get(k);
+      if (v != null && /^\d+(\.\d+)?$/.test(v)) { u.searchParams.set(k, t); set = true; }
+    }
+    if (!set) u.searchParams.set('time', t);
+    if (u.href !== f.src) f.src = u.href;
+  }
+  new MutationObserver(() => { const f = document.getElementById('iframe-embed'); if (f) startAtSpot(f); })
+    .observe(document, { childList: true, subtree: true });       // document: <html> may not exist yet at document-start
+
   /* ---- the host ---- */
   let seq = 0, friends = {}, lastSent = null, saved = null, restore = null, lastSave = 0;
   function hostState(re) {
@@ -190,7 +217,7 @@
       }
       if (restore) return;
     }
-    if (m.t > 10 && Date.now() - lastSave > 3000) { lastSave = Date.now(); GM_setValue('spot', { room: ROOM, ep, t: m.t, at: lastSave }); }
+    if (m.t > 10 && Date.now() - lastSave > 3000) { lastSave = Date.now(); GM_setValue('spot', { room: ROOM, ep, t: m.t, d: Math.round(m.d), at: lastSave }); }
     // tell the friends at once when something changed, not when the video just plays on
     const was = lastSent, go = running(m);
     const should = was ? was.t + (was.go ? (now() - was.at) / 1000 * was.rate : 0) : -99;
