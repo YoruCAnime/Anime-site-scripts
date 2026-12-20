@@ -4,8 +4,8 @@ Userscripts for anime streaming sites.
 
 ## Anime Capture (anikoto and reanime)
 
-Take **screenshots** and **record videos** of the episode you're watching, with one key. They save straight into a
-folder on your PC.
+Take **screenshots** and **record videos** of the episode you're watching, with one key, also in Watch2Gether rooms.
+They save straight into one folder on your PC (no subfolders).
 
 | Key | What it does |
 |---|---|
@@ -53,7 +53,7 @@ If Windows says it "protected your PC", click **More info** > **Run anyway**.
 
 Open an episode on anikoto or reanime, press play, then press `]`. A small **✓ Screenshot saved** shows in the corner.
 
-Your screenshots and videos are in **Pictures > Anime captures**, named like
+Your screenshots and videos are in **Pictures > anime**, named like
 `2026-10-25 14-03-27 The Apothecary Diaries S3E1.jpg`. Nothing is ever overwritten.
 
 ### Save to a different folder

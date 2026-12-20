@@ -14,7 +14,7 @@ time (the port is taken).
 
 Capture folder: settings.json next to this file, {"save_folder": "D:\Anime captures"}
 (a pasted path with single backslashes is fine). The first start makes it, set
-to Pictures\Anime captures. It is read again for every capture, so a change
+to Pictures\anime. It is read again for every capture, so a change
 works at once.
 
 Safety
@@ -112,7 +112,7 @@ def known_folder(guid, fallback):
 LOCAL_APPDATA = known_folder('F1B32785-6FBA-4FCF-9D55-7B8E7F157091',
                              lambda: os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), 'AppData', 'Local'))
 PICTURES = known_folder('33E28130-4E1E-4676-835A-98395C3BC3BB', lambda: os.path.join(os.path.expanduser('~'), 'Pictures'))
-DEFAULT_FOLDER = os.path.join(PICTURES, 'Anime captures')
+DEFAULT_FOLDER = os.path.join(PICTURES, 'anime')
 
 
 def capture_dir():

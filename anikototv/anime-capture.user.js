@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anime Capture
 // @namespace    https://github.com/YoruCAnime/Anime-site-scripts
-// @version      1.6.5
+// @version      1.6.6
 // @description  On anikoto and reanime video pages (any address: .to, .bz, .cz ...): ] screenshot (the best JPEG under 200 KB), = start recording, - stop, [ subtitles in captures on / off. Saved into your capture folder as "<date time> <anime> S1E2". W makes the player fill the browser window (W or Esc leaves), and its controls fade 2 s after the mouse stops. Needs the small helper (helper.py) running on this PC.
 // @author       YoruCAnime
 // @homepageURL  https://github.com/YoruCAnime/Anime-site-scripts
@@ -81,9 +81,10 @@
     {
       host: 'anikototv.*',            // .to, .bz ... (the site moves address)
       video: /^\/watch(?:2gether)?\/./,
-      name: () => text('h1.title, h1[itemprop="name"]'),
-      ep: () => (location.pathname.match(/\/ep-([\d.]+)/i) || [])[1] || attr('a[href*="/ep-"].active', 'data-num'),
-      fill: '#player-wrapper',
+      // Watch2Gether rooms: the anime in the room's info box, the playing episode in #w2g-meta-ep (changes in place)
+      name: () => text('h1.title, h1[itemprop="name"], .w2g-room-shell .room-info .room .name'),
+      ep: () => (location.pathname.match(/\/ep-([\d.]+)/i) || [])[1] || attr('a[href*="/ep-"].active', 'data-num') || text('#w2g-meta-ep'),
+      fill: '#player-wrapper, .w2g-room-shell #player-container',
       fillCss: '#player-wrapper #player{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}',
       servers: { item: '.servers li[data-link-id]', group: '.type' },
     },

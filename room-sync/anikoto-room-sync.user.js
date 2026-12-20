@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Anikoto Room Sync
 // @namespace    https://github.com/YoruCAnime/Anime-site-scripts
-// @version      1.0.1
-// @description  Keeps everyone in an anikoto Watch2Gether room at the host's real spot: play, pause and skips follow the host's video. The host and every friend install it
+// @version      1.1.0
+// @description  Keeps everyone in an anikoto Watch2Gether room at the same spot: whoever pauses, plays or skips, everyone's video does the same. The host and every friend install it
 // @author       YoruC
 // @match        *://anikototv.to/*
 // @match        *://*.anikototv.to/*
@@ -28,6 +28,8 @@
  * browser answers with the real position of the host's video and the friends' browsers go there.
  *  - Player frame: reports the <video> to the room page, and moves / plays / pauses it when the page says so.
  *  - Room page: the host (data-is-owner=1) sends play / pause / skip and answers friends, who ask every 4 seconds.
+ *    A friend's own pause / play / skip is sent to the host, whose video does it, so everyone follows (1.1.0; the host
+ *    can switch that off). A touch on the site's "Sync now" is not control: that one jumps to the room clock.
  *  - In between: two free public relay servers (MQTT). Only the episode number, the video time and playing / paused
  *    go through them, encrypted (AES-GCM) with a key made from what the room's own page shows, so only people who can
  *    open the room can read or send them. No names, no chat, no account.
@@ -46,7 +48,7 @@
   /*  Inside the player frame                                          */
   /* ---------------------------------------------------------------- */
   if (window.top !== window.self) {
-    let vid = null, moved = 0, touched = -1e9;
+    let vid = null, moved = 0, touched = -1e9, syncTouch = -1e9;
     const pick = () => {
       let best = null;
       for (const v of document.querySelectorAll('video')) if (v.duration > 60 && (!best || v.duration > best.duration)) best = v;
@@ -56,7 +58,7 @@
       const v = vid;
       if (!v || !(v.duration > 60)) return;
       window.top.postMessage({ [TAG]: 'video', ev, t: v.currentTime, d: v.duration, paused: v.paused, seeking: v.seeking,
-        ready: v.readyState, rate: v.playbackRate, ours: now() - moved < 700, touched: now() - touched < 2500 }, '*');
+        ready: v.readyState, rate: v.playbackRate, ours: now() - moved < 700, touched: now() - touched < 2500 && now() - syncTouch > 2500 }, '*');
     };
     const look = () => {
       const v = pick();
@@ -66,7 +68,15 @@
       for (const ev of ['play', 'pause', 'seeked', 'playing', 'ended']) v.addEventListener(ev, () => { if (v === vid) send(ev); });
       send('new');
     };
-    addEventListener('pointerdown', () => { touched = now(); }, true);
+    const isSync = el => {
+      for (let e = el, i = 0; e && e.nodeType === 1 && i < 4; e = e.parentElement, i++) {
+        const words = [e.getAttribute('aria-label'), e.getAttribute('title'), typeof e.className === 'string' ? e.className : '', e.id,
+          (e.textContent || '').length < 40 ? e.textContent : ''].join(' ');
+        if (/sync/i.test(words)) return true;
+      }
+      return false;
+    };
+    addEventListener('pointerdown', e => { touched = now(); if (isSync(e.target)) syncTouch = now(); }, true);
     addEventListener('keydown', () => { touched = now(); }, true);
     addEventListener('message', e => {
       const m = e.data && e.data[TAG];
@@ -194,11 +204,29 @@
 
   /* ---- the host ---- */
   let seq = 0, friends = {}, lastSent = null, saved = null, restore = null, lastSave = 0;
+  let share = GM_getValue('share', true) !== false, act = null, note = null;
+  const actsSeen = {};
+  function hostOnAct(o) {
+    if (!share || !my || restore || typeof o.a !== 'string' || o.a.length > 12 || actsSeen[o.a]) return;
+    if (!Number.isFinite(o.t) || o.t < 0 || o.t > my.d + 5 || o.ep !== episode()) return;
+    for (const k in actsSeen) if (now() - actsSeen[k] > 30000) delete actsSeen[k];
+    actsSeen[o.a] = now();
+    const go = !!o.go, jump = Math.abs(myTime() - o.t) > 1;
+    act = { id: o.a, at: now() };
+    note = { text: go ? (jump ? 'Your friend skipped' : 'Your friend pressed play') : 'Your friend paused', at: now() };
+    const c = {};
+    if (jump || !go) c.to = o.t;
+    if (go && my.paused) c.play = true;
+    if (!go && !my.paused) c.pause = true;
+    cmd(c);
+    const id = o.a;
+    setTimeout(() => { if (act && act.id === id) { act = null; hostState(id); } }, 1200);      // nothing changed: answer anyway
+  }
   function hostState(re) {
     if (!my || restore || now() - my.at > 90000) return;
     const go = running(my);
     lastSent = { go, t: myTime(), at: now(), rate: my.rate };
-    publish(topicH, { s: ME, n: ++seq, ep: episode(), t: +lastSent.t.toFixed(3), d: Math.round(my.d), go: go ? 1 : 0, r: my.rate, re });
+    publish(topicH, { s: ME, n: ++seq, ep: episode(), t: +lastSent.t.toFixed(3), d: Math.round(my.d), go: go ? 1 : 0, r: my.rate, re, ctl: share ? 1 : 0 });
   }
   function hostOnVideo(m) {
     const ep = episode();
@@ -221,19 +249,30 @@
     // tell the friends at once when something changed, not when the video just plays on
     const was = lastSent, go = running(m);
     const should = was ? was.t + (was.go ? (now() - was.at) / 1000 * was.rate : 0) : -99;
-    if (!was || was.go !== go || was.rate !== m.rate || Math.abs(should - m.t) > 0.4) hostState();
+    if (!was || was.go !== go || was.rate !== m.rate || Math.abs(should - m.t) > 0.4) {
+      if (act && (m.seeking || m.ev === 'pause' && now() - act.at < 400)) return;      // a friend's skip still landing
+      const re = act ? act.id : undefined;
+      act = null;
+      hostState(re);
+    }
   }
 
   /* ---- a friend ---- */
+  let mine = null;                              // {id, t, go, at}: an action of this friend on its way to the host
   let host = null, asked = {}, trip = 0.15, lead = 0.2, lastSeek = -1e9, seeks = [], own = false, blocked = false, gaveUp = false, checkLead = false;
   const hostTime = () => host.t + (host.go ? (now() - host.at) / 1000 * host.r : 0);
   function friendOnHost(o) {
     if (![o.t, o.d, o.n, o.r, o.ep].every(Number.isFinite) || o.t < 0 || o.r < 0.2 || o.r > 4 || typeof o.s !== 'string') return;
     if (host && host.s === o.s && o.n <= host.n) return;                         // the same one through the other relay
+    if (mine) {
+      if (o.re === mine.id) mine = null;                                         // the host did it
+      else if (now() - mine.at < 3000) return;                                   // sent before the host had it
+      else mine = null;
+    }
     if (host && host.s !== o.s && now() - host.at < 9000) return;                // a second tab of the host
     if (o.re && asked[o.re]) { const rt = (now() - asked[o.re]) / 1000; delete asked[o.re]; if (rt < 5) trip = trip * 0.7 + rt / 2 * 0.3; }
     const before = host ? hostTime() : null;
-    host = { s: o.s, n: o.n, ep: o.ep, t: o.t + (o.go ? Math.min(trip, 1) * o.r : 0), d: o.d, go: !!o.go, r: o.r, at: now() };
+    host = { s: o.s, n: o.n, ep: o.ep, t: o.t + (o.go ? Math.min(trip, 1) * o.r : 0), d: o.d, go: !!o.go, r: o.r, at: now(), ctl: o.ctl !== 0 };
     // the host skipped: go there at once, and don't take the distance for a slow player
     if (before != null && Math.abs(hostTime() - before) > 1) { checkLead = false; lastSeek = -1e9; seeks = []; }
     follow();
@@ -282,8 +321,18 @@
     render();
   }
   function friendOnVideo(m) {
-    if (m.ev === 'new') { own = false; blocked = false; gaveUp = false; seeks = []; lastSeek = -1e9; ask(); }
-    // a friend who pauses for themself is left alone until they press play
+    if (m.ev === 'new') { own = false; blocked = false; gaveUp = false; seeks = []; lastSeek = -1e9; mine = null; ask(); }
+    // the friend paused / played / skipped by hand: everyone does it (unless the host switched that off)
+    const live = host && now() - host.at < 20000 && host.ep === episode() && on;
+    if (live && host.ctl && !m.ours && m.touched && ['pause', 'play', 'seeked'].indexOf(m.ev) >= 0) {
+      const go = m.ev === 'play' || (m.ev === 'seeked' && !m.paused);
+      mine = { id: Math.random().toString(36).slice(2, 9), t: m.t, go, at: now() };
+      host = Object.assign({}, host, { t: m.t, go, at: now() });               // stay here meanwhile
+      own = false;
+      publish(topicF, { f: ME, a: mine.id, t: +m.t.toFixed(3), go: go ? 1 : 0, ep: episode() });
+      return render();
+    }
+    // the host switched control off: a friend who pauses is left alone until they press play
     if (m.ev === 'pause' && !m.ours && m.touched && host && host.go) own = true;
     if (m.ev === 'play' || m.ev === 'playing') { own = false; blocked = false; }
     follow();
@@ -315,8 +364,9 @@
       'font:13px/1.35 system-ui,sans-serif;border-radius:0 0 8px 8px}.d{width:9px;height:9px;border-radius:50%;background:#777;flex:none}' +
       '.g{background:#3ecf6b}.y{background:#e8b339}.r{background:#e5534b}.t{flex:1;min-width:0}button{all:unset;cursor:pointer;padding:5px 11px;' +
       'border-radius:6px;background:#2b3040;color:#fff}button:hover{background:#3a4157}button:focus-visible{outline:2px solid #7aa2ff}[hidden]{display:none}</style>' +
-      '<div class="b"><span class="d"></span><span class="t"></span><button class="s" hidden>Go to host</button><button class="f" hidden></button></div>';
-    el = { host: h, dot: r.querySelector('.d'), text: r.querySelector('.t'), sync: r.querySelector('.s'), follow: r.querySelector('.f') };
+      '<div class="b"><span class="d"></span><span class="t"></span><button class="s" hidden>Go to host</button><button class="f" hidden></button><button class="c" hidden></button></div>';
+    el = { host: h, dot: r.querySelector('.d'), text: r.querySelector('.t'), sync: r.querySelector('.s'), follow: r.querySelector('.f'), ctl: r.querySelector('.c') };
+    el.ctl.onclick = () => { share = !share; GM_setValue('share', share); hostState(); render(); };
     el.sync.onclick = () => { ask(); follow(true); };
     el.follow.onclick = () => { on = !on; GM_setValue('follow', on); if (on) { ask(); follow(true); } render(); };
     shown = '';
@@ -332,7 +382,8 @@
     if (isHost) {
       const n = Object.keys(friends).length;
       if (restore) return ['y', 'Going back to where you were'];
-      return n ? ['g', n === 1 ? '1 friend is following your video' : n + ' friends are following your video'] : ['y', 'You are the host. Waiting for a friend who has Room Sync'];
+      if (note && now() - note.at < 4000) return ['g', note.text];
+      return n ? ['g', (n === 1 ? '1 friend is' : n + ' friends are') + ' with you' + (share ? ', everyone can pause / skip' : ', only you control')] : ['y', 'You are the host. Waiting for a friend who has Room Sync'];
     }
     if (!host || now() - host.at > 20000) return ['y', 'Waiting for the host (they need Room Sync too)'];
     if (host.ep !== episode()) return ['y', 'The host is on episode ' + host.ep];
@@ -340,15 +391,16 @@
     if (!on) return ['', 'Not following the host'];
     if (blocked) return ['y', 'Click the video once so it can play'];
     if (own) return ['y', 'You paused. Press play to catch up with the host'];
+    if (mine) return ['g', 'Sent to everyone'];
     if (gaveUp) return ['r', 'The player keeps jumping. Press Go to host to try again'];
-    if (!host.go) return ['g', 'The host has paused'];
+    if (!host.go) return ['g', 'Paused for everyone'];
     const off = myTime() - hostTime();
     if (Math.abs(off) <= 0.6) return ['g', 'In sync with the host'];
     return ['y', Math.abs(off).toFixed(1) + ' s ' + (off < 0 ? 'behind' : 'ahead of') + ' the host, catching up'];
   }
   function render() {
     if (!shell || !ui()) return;
-    const [c, t] = status(), key = c + t + on;
+    const [c, t] = status(), key = c + t + on + share;
     if (key === shown) return;
     shown = key;
     el.dot.className = 'd ' + c;
@@ -356,6 +408,8 @@
     el.sync.hidden = isHost;
     el.follow.hidden = isHost;
     el.follow.textContent = on ? 'Stop following' : 'Follow the host';
+    el.ctl.hidden = !isHost;
+    el.ctl.textContent = share ? 'Only I control' : 'Let everyone control';
   }
 
   async function start() {
@@ -375,6 +429,7 @@
       const o = await unpack(topic, b);
       if (!o) return;
       if (!isHost) { if (topic === topicH) friendOnHost(o); return; }
+      if (topic === topicF && typeof o.a === 'string' && typeof o.f === 'string') { friends[o.f] = now(); return hostOnAct(o); }
       if (topic !== topicF || typeof o.q !== 'string' || typeof o.f !== 'string' || o.q.length > 12 || o.f.length > 12 || seen[o.q]) return;
       for (const k in seen) if (now() - seen[k] > 30000) delete seen[k];
       seen[o.q] = now();
