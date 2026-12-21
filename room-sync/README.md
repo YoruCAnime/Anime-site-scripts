@@ -10,6 +10,8 @@ and press Install. Reload the room.
 - Anyone plays, pauses or skips: everyone's video does the same. Small gaps are closed by playing slightly faster or slower.
 - The host can press **Only I control** under the player; then friends' pauses stay their own.
 - A line under the player says how it is going. Friends have "Go to host" and "Stop following" there.
+- The chat's GIF button opens a big picker: large previews, word buttons, more while scrolling, Recent, Favourites (the star), and
+  optional "Send right away". The GIF you picked shows above the message box before you send it.
 - Screenshots and recordings in rooms: [Anime Capture](../README.md#anime-capture-anikoto-and-reanime) works there too.
 - When the host reloads the page, the video goes back to where they were.
 

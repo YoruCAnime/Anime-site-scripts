@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Anikoto Room Sync
 // @namespace    https://github.com/YoruCAnime/Anime-site-scripts
-// @version      1.1.0
-// @description  Keeps everyone in an anikoto Watch2Gether room at the same spot: whoever pauses, plays or skips, everyone's video does the same. The host and every friend install it
+// @version      1.2.0
+// @description  Keeps everyone in an anikoto Watch2Gether room at the same spot: whoever pauses, plays or skips, everyone's video does the same. Also a big GIF picker for the room chat. The host and every friend install it
 // @author       YoruC
 // @match        *://anikototv.to/*
 // @match        *://*.anikototv.to/*
@@ -35,6 +35,8 @@
  *    open the room can read or send them. No names, no chat, no account.
  *  - Host reload: the site's player address starts at the room clock (it does not stop for a pause, so after one it
  *    can be past the end). The host's own last spot goes into that address before the player loads.
+ *  - GIF picker (1.2.0): the chat's GIF button opens a big one. It asks the site's own GIF search and writes the same
+ *    link into the message box as the site's small picker does; nothing else is contacted.
  */
 (() => {
   'use strict';
@@ -412,9 +414,238 @@
     el.ctl.textContent = share ? 'Only I control' : 'Let everyone control';
   }
 
+  /* ---------------------------------------------------------------- */
+  /*  The chat's GIF picker                                            */
+  /* ---------------------------------------------------------------- */
+  const GIF_LINK = /https:\/\/(?:media\d*|c)\.tenor\.com\/\S+?\.gif/gi;
+  const QUICK = ['anime lol', 'anime hug', 'anime cry', 'anime shocked', 'anime angry', 'anime blush', 'anime kiss', 'anime happy',
+    'anime sleepy', 'anime clap', 'anime eating', 'facepalm', 'popcorn', 'wow', 'no', 'yes', 'hello', 'good night'];
+  let G = null, gifStrip = null;
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const msgBox = () => document.getElementById('message');
+  const smallOf = u => u.replace(/^https:\/\/media\d*\.tenor\.com\/m\//, 'https://media.tenor.com/').replace(/AAAAd\//, 'AAAAM/');
+  const gifList = k => { const l = GM_getValue(k, []); return Array.isArray(l) ? l.filter(x => x && /^https:\/\/[\w.]*tenor\.com\//.test(x.url)) : []; };
+  const animeTitle = () => ((document.querySelector('.room-info .room .name') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+
+  async function gifSearch(q) {
+    q = q.replace(/(^|\s)gifs?(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim() || q;     // the site's search fails on the word "gif"
+    const r = await fetch('/ajax/comment/gif-search?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!r.ok) throw new Error('The GIF search answered ' + r.status);
+    const j = await r.json();
+    if (!j || !j.status) throw new Error((j && j.msg) || 'The GIF search is not available');
+    return (j.items || []).filter(x => x && /^https:\/\/[\w.]*tenor\.com\//.test(x.url)).map(x => ({ url: x.url, small: /^https:\/\/[\w.]*tenor\.com\//.test(x.preview) ? x.preview : smallOf(x.url) }));
+  }
+  // the search gives 24 per words and has no next page: "more" asks again with close words, taken from what was found
+  function closeWords(q, items) {
+    const have = new Set(q.toLowerCase().split(/\s+/)), count = {};
+    for (const it of items) {
+      for (const w of new Set(((/\/([^/]+)\.gif/.exec(it.url) || [])[1] || '').toLowerCase().split('-'))) if (/^[a-z]{3,}$/.test(w) && !have.has(w) && w !== 'gif') count[w] = (count[w] || 0) + 1;
+    }
+    const top = Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 8);
+    return [...new Set([...top.map(w => q + ' ' + w), q + ' reaction', q + ' anime'])];
+  }
+
+  const GIF_CSS = `:host{all:initial}*{box-sizing:border-box}
+.ov{position:fixed;inset:0;z-index:2147483000;background:rgba(4,8,14,.62);display:flex;align-items:center;justify-content:center;font:14px/1.4 system-ui,sans-serif;color:#d5dfeb}
+.p{width:min(1100px,95vw);height:min(860px,92vh);background:#142030;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.55)}
+.h{display:flex;gap:10px;padding:14px 14px 10px;align-items:center}
+input[type=search]{flex:1;min-width:0;font:16px system-ui,sans-serif;color:#fff;background:#0d1622;border:1px solid #2a3f5c;border-radius:7px;padding:10px 13px;outline:none}
+input[type=search]:focus{border-color:#26a3d6}input::placeholder{color:#8097b2}
+button{font:inherit;color:#d5dfeb;background:#1f3048;border:0;border-radius:7px;padding:8px 13px;cursor:pointer}button:hover{background:#2a4163}
+button:focus-visible,.g:focus-visible{outline:2px solid #6cc9ef;outline-offset:2px}button.on{background:#1b84b0;color:#fff}
+.x{font-size:20px;line-height:1;padding:9px 13px}.r{display:flex;gap:7px;padding:0 14px 10px;flex-wrap:wrap;align-items:center}
+.q{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}.q button{flex:none;padding:6px 11px;font-size:13px}.sp{flex:1}
+label{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px;color:#a9bbd0}
+.l{flex:1;overflow-y:auto;padding:4px 14px 16px;scrollbar-width:thin}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--w)),1fr))}
+.g{position:relative;aspect-ratio:4/3;background:#0b131d;border-radius:7px;overflow:hidden;cursor:pointer;border:2px solid transparent}
+.g:hover{border-color:#26a3d6}.g img{width:100%;height:100%;object-fit:contain;display:block}
+.g .s{position:absolute;top:6px;right:6px;padding:3px 9px 5px;font-size:17px;line-height:1;background:rgba(8,14,22,.78);opacity:0}
+.g:hover .s,.g:focus-within .s,.g .s.on{opacity:1}.g .s.on{color:#ffd15c}
+.m{padding:22px;text-align:center;color:#a9bbd0}.more{display:block;margin:14px auto 0}[hidden]{display:none!important}
+@media (max-width:600px){.p{width:100vw;height:100dvh;border-radius:0}}`;
+
+  function closeGifs() {
+    if (!G) return;
+    G.host.remove();
+    G = null;
+    const t = msgBox();
+    if (t) t.focus({ preventScroll: true });
+  }
+  function addGif(it) {
+    const t = msgBox();
+    if (!t) return;
+    GM_setValue('gifRecent', [it, ...gifList('gifRecent').filter(x => x.url !== it.url)].slice(0, 60));
+    const before = (t.value || '').replace(/\s+$/, '');
+    t.value = before ? before + '\n' + it.url : it.url;
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+    const send = GM_getValue('gifSend', false) === true && !before;       // never sends words you were still typing
+    closeGifs();
+    if (send) { const b = document.getElementById('sendMessage'); if (b) b.click(); }
+    paintStrip();
+  }
+  function openGifs() {
+    if (G) return closeGifs();
+    const host = mk('div'), r = host.attachShadow({ mode: 'open' });
+    host.id = 'yc-room-gifs';
+    r.append(mk('style', '', GIF_CSS));
+    const ov = mk('div', 'ov'), p = mk('div', 'p'), h = mk('div', 'h'), inp = mk('input'), x = mk('button', 'x', '\u00d7');
+    p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'GIFs');
+    inp.type = 'search'; inp.placeholder = 'Search GIFs'; inp.autocomplete = 'off'; x.title = 'Close (Esc)';
+    h.append(inp, x);
+    const quick = mk('div', 'r q'), tabs = mk('div', 'r'), l = mk('div', 'l'), grid = mk('div', 'grid'), msg = mk('div', 'm'), more = mk('button', 'more', 'More GIFs');
+    const title = animeTitle().split(' ').slice(0, 6).join(' ');
+    for (const w of (title ? [title] : []).concat(QUICK)) { const b = mk('button', '', w.replace(/^anime /, '')); b.onclick = () => { inp.value = w; search(w); }; quick.append(b); }
+    const tab = {};
+    for (const [k, n] of [['search', 'Search'], ['recent', 'Recent'], ['fav', 'Favourites']]) { tab[k] = mk('button', '', n); tab[k].onclick = () => show(k); tabs.append(tab[k]); }
+    const sizes = { S: '150px', M: '220px', L: '300px' };
+    let size = sizes[GM_getValue('gifSize', 'L')] ? GM_getValue('gifSize', 'L') : 'L';
+    const sizeBtn = {};
+    const setSize = k => { size = k; GM_setValue('gifSize', k); grid.style.setProperty('--w', sizes[k]); for (const i in sizeBtn) sizeBtn[i].className = i === k ? 'on' : ''; };
+    const lab = mk('label'), cb = mk('input');
+    cb.type = 'checkbox'; cb.checked = GM_getValue('gifSend', false) === true; cb.onchange = () => GM_setValue('gifSend', cb.checked);
+    lab.append(cb, 'Send right away');
+    tabs.append(mk('span', 'sp'), lab);
+    for (const [k, n] of [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']]) { sizeBtn[k] = mk('button', '', n); sizeBtn[k].onclick = () => setSize(k); tabs.append(sizeBtn[k]); }
+    l.append(grid, msg, more);
+    p.append(h, quick, tabs, l);
+    ov.append(p);
+    r.append(ov);
+    document.body.append(host);
+    G = { host };
+    const mine = G;
+    let run = 0, seen = new Set(), found = [], next = [], q = '', timer = 0, busy = false, mode = 'search';
+
+    function tile(it) {
+      const g = mk('div', 'g'), im = mk('img'), st = mk('button', 's', '\u2605');
+      g.tabIndex = 0; g.setAttribute('role', 'button');
+      const name = ((/\/([^/]+)\.gif/.exec(it.url) || [])[1] || 'GIF').replace(/-/g, ' ');
+      g.title = name; im.alt = name; im.loading = 'lazy'; im.src = it.small || smallOf(it.url);
+      im.onerror = () => { if (im.src !== it.url) im.src = it.url; else g.remove(); };
+      const paint = () => { const on2 = gifList('gifFav').some(f => f.url === it.url); st.className = on2 ? 's on' : 's'; st.title = on2 ? 'Remove from favourites' : 'Add to favourites'; };
+      st.onclick = e => {
+        e.stopPropagation();
+        const fav = gifList('gifFav'), had = fav.some(f => f.url === it.url);
+        GM_setValue('gifFav', had ? fav.filter(f => f.url !== it.url) : [it, ...fav].slice(0, 300));
+        if (mode === 'fav' && had) g.remove(); else paint();
+      };
+      g.onclick = () => addGif(it);
+      g.onkeydown = e => { if (e.key === 'Enter' && e.target === g) addGif(it); };
+      paint();
+      g.append(im, st);
+      return g;
+    }
+    function show(k) {
+      mode = k;
+      run++;
+      busy = false;
+      for (const i in tab) tab[i].className = i === k ? 'on' : '';
+      grid.textContent = ''; more.hidden = true; msg.hidden = false;
+      if (k === 'search') {
+        if (q) { for (const it of found) grid.append(tile(it)); msg.hidden = found.length > 0; msg.textContent = 'No GIFs found'; more.hidden = !found.length || !next.length; } else msg.textContent = 'Type what you are looking for, or tap one of the words above';
+        return;
+      }
+      const list = gifList(k === 'fav' ? 'gifFav' : 'gifRecent');
+      msg.hidden = list.length > 0;
+      msg.textContent = k === 'fav' ? 'No favourites yet. Point at a GIF and press its star' : 'GIFs you use will show here';
+      for (const it of list) grid.append(tile(it));
+    }
+    async function load(words, my) {
+      const items = (await gifSearch(words)).filter(it => !seen.has(it.url));
+      if (my !== run || G !== mine) return 0;
+      for (const it of items) { seen.add(it.url); found.push(it); grid.append(tile(it)); }
+      return items.length;
+    }
+    async function search(text) {
+      clearTimeout(timer);
+      q = String(text || '').trim();
+      seen = new Set(); found = []; next = [];
+      show('search');
+      if (!q) return;
+      const my = run;
+      busy = true;
+      msg.hidden = false; msg.textContent = 'Searching...';
+      l.scrollTop = 0;
+      try {
+        await load(q, my);
+        if (my !== run || G !== mine) return;
+        next = closeWords(q, found);
+        msg.hidden = found.length > 0; msg.textContent = 'No GIFs found';
+        more.hidden = !found.length;
+      } catch (e) { if (my === run) { msg.hidden = false; msg.textContent = e.message || 'The GIF search did not answer'; } }
+      if (my === run) busy = false;
+    }
+    async function loadMore() {
+      if (busy || mode !== 'search' || !next.length) return;
+      const my = run;
+      busy = true; more.disabled = true; more.textContent = 'Loading...';
+      let n = 0, bad = 0;
+      while (n < 8 && bad < 3 && next.length && my === run && G === mine) { try { n += await load(next.shift(), my); } catch (e) { bad++; } }
+      if (my !== run) { more.disabled = false; more.textContent = 'More GIFs'; return; }
+      busy = false; more.disabled = false; more.textContent = 'More GIFs'; more.hidden = !next.length;
+    }
+    more.onclick = loadMore;
+    l.onscroll = () => { if (!more.hidden && l.scrollTop + l.clientHeight > l.scrollHeight - 500) loadMore(); };
+    inp.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { if (inp.value.trim() !== q) search(inp.value); }, 400); };
+    x.onclick = closeGifs;
+    ov.onmousedown = e => { if (e.target === ov) closeGifs(); };
+    r.addEventListener('keydown', e => {
+      e.stopPropagation();                                      // the page's own shortcuts stay out of the search box
+      if (e.key === 'Escape') { e.preventDefault(); closeGifs(); } else if (e.key === 'Enter' && e.target === inp) search(inp.value);
+    });
+    setSize(size);
+    show(gifList('gifRecent').length ? 'recent' : 'search');
+    inp.focus();
+  }
+
+  // the GIFs in the message box, shown above it (the box itself only has their links)
+  function paintStrip() {
+    const t = msgBox();
+    if (!t) return;
+    const urls = [...new Set((t.value.match(GIF_LINK) || []))].slice(0, 6);
+    if (!gifStrip || !gifStrip.host.isConnected) {
+      if (!urls.length) return;
+      const host = mk('div'), r = host.attachShadow({ mode: 'open' });
+      host.id = 'yc-room-gifstrip';
+      r.append(mk('style', '', ':host{display:block}.w{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 8px}.i{position:relative}.i img{display:block;max-height:130px;max-width:200px;border-radius:6px;background:#0b131d;min-width:50px;min-height:40px}' +
+        'button{position:absolute;top:4px;right:4px;border:0;border-radius:6px;background:rgba(8,14,22,.85);color:#fff;font:16px/1 system-ui,sans-serif;padding:3px 7px 5px;cursor:pointer}'));
+      const w = mk('div', 'w');
+      r.append(w);
+      (t.closest('.compose') || t.parentElement).prepend(host);
+      gifStrip = { host, w, key: '' };
+    }
+    const k = urls.join('\n');
+    if (gifStrip.key === k) return;
+    gifStrip.key = k;
+    gifStrip.w.textContent = '';
+    for (const u of urls) {
+      const i = mk('div', 'i'), im = mk('img'), b = mk('button', '', '\u00d7');
+      im.src = smallOf(u); im.alt = 'GIF in your message'; im.onerror = () => { if (im.src !== u) im.src = u; };
+      b.title = 'Take this GIF out';
+      b.onclick = () => { const m = msgBox(); if (!m) return; m.value = m.value.split(u).join('').replace(/\n{2,}/g, '\n').trim(); m.dispatchEvent(new Event('input', { bubbles: true })); m.focus(); paintStrip(); };
+      i.append(im, b);
+      gifStrip.w.append(i);
+    }
+    gifStrip.host.style.display = urls.length ? '' : 'none';
+  }
+  function gifsInChat() {
+    // before the site's own handler, so its small box does not open as well
+    window.addEventListener('click', e => {
+      const b = e.target && e.target.closest && e.target.closest('#w2g-gif-btn');
+      if (!b || !msgBox()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openGifs();
+    }, true);
+    document.addEventListener('input', e => { if (e.target === msgBox()) paintStrip(); });
+    // the site empties the box when the message is sent, without an event
+    setInterval(() => { if (gifStrip && gifStrip.key) paintStrip(); }, 700);
+  }
+
   async function start() {
     shell = document.querySelector('.w2g-room-shell[data-id]');
     if (!shell) return;
+    gifsInChat();
     isHost = parseInt(shell.getAttribute('data-is-owner'), 10) === 1;
     // only what everyone in the room sees the same: the room number, the anime and the host's name
     const by = ((shell.querySelector('.room-info .created strong') || {}).textContent || '').trim();
